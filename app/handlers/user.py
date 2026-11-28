@@ -137,7 +137,9 @@ async def verify_subscriptions(
     bot: Bot,
 ) -> None:
     """Verify the user is subscribed to every mandatory channel."""
-    user_id = callback.from_user.id
+    user = callback.from_user
+    user_id = user.id
+    await upsert_user(session, user_id=user_id, username=user.username, full_name=user.full_name)
     channels = await get_all_channels(session)
 
     if not await is_subscribed_to_all(bot, channels, user_id):
@@ -153,8 +155,13 @@ async def verify_subscriptions(
 @router.message(F.text & ~F.text.startswith("/"))
 async def retrieve_movie(message: Message, session: AsyncSession, bot: Bot) -> None:
     """Flow B: treat plain text as a movie code, gated by a LIVE sub check."""
-    user_id = message.from_user.id
+    user = message.from_user
+    user_id = user.id
     code = message.text.strip()
+
+    # Users who never press /start (e.g. everyone from before a database
+    # restore) still need a row: activity_logs.user_id references users.id.
+    await upsert_user(session, user_id=user_id, username=user.username, full_name=user.full_name)
 
     # Forced-subscription is re-verified live on every request, so a user who
     # unsubscribes after verifying is blocked again immediately.
